@@ -1,0 +1,34 @@
+@page
+@model HaContainerAppsMultiregion.Web.Pages.QualityChecksModel
+@{
+    ViewData["Title"] = "Quality Control";
+}
+
+<div class="container mt-4">
+    <h2>✅ Quality Control Checks</h2>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Vehicle (VIN)</th>
+                <th>Checkpoint</th>
+                <th>Result</th>
+                <th>Inspector</th>
+                <th>Timestamp</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var qc in Model.Checks)
+            {
+                var badgeClass = qc.Result == "Pass" ? "bg-success" : "bg-danger";
+                <tr>
+                    <td><code>@qc.Vehicle.VIN</code></td>
+                    <td>@qc.CheckpointName</td>
+                    <td><span class="badge @badgeClass">@qc.Result</span></td>
+                    <td>@qc.Inspector</td>
+                    <td>@qc.Timestamp.ToString("yyyy-MM-dd HH:mm")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <a href="/" class="btn btn-outline-secondary">← Back to Dashboard</a>
+</div>

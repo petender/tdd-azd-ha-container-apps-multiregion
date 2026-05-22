@@ -1,0 +1,13 @@
+name: tdd-azd-ha-container-apps-multiregion
+metadata:
+  template: tddazd-ha-container-apps-multiregion@1.0.0
+infra:
+  provider: bicep
+  path: ./infra
+services:
+  web:
+    project: ./src/HaContainerAppsMultiregion.Web
+    host: containerapp
+    language: csharp
+    docker:
+      path: ./src/HaContainerAppsMultiregion.Web/Dockerfile

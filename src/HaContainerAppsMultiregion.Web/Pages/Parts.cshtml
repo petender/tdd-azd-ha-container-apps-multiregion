@@ -1,0 +1,34 @@
+@page
+@model HaContainerAppsMultiregion.Web.Pages.PartsModel
+@{
+    ViewData["Title"] = "Parts Inventory";
+}
+
+<div class="container mt-4">
+    <h2>🔧 Parts Inventory</h2>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Part Number</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Supplier</th>
+                <th>Qty in Stock</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in Model.Parts)
+            {
+                var stockClass = p.QuantityInStock < 20 ? "text-danger fw-bold" : "";
+                <tr>
+                    <td><code>@p.PartNumber</code></td>
+                    <td>@p.Name</td>
+                    <td>@p.Category</td>
+                    <td>@p.Supplier.Name</td>
+                    <td class="@stockClass">@p.QuantityInStock</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <a href="/" class="btn btn-outline-secondary">← Back to Dashboard</a>
+</div>

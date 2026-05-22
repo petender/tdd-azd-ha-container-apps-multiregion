@@ -1,0 +1,42 @@
+@page
+@model HaContainerAppsMultiregion.Web.Pages.ProductionLinesModel
+@{
+    ViewData["Title"] = "Production Lines";
+}
+
+<div class="container mt-4">
+    <h2>🏭 Production Lines</h2>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Location</th>
+                <th>Status</th>
+                <th>Capacity (units/day)</th>
+                <th>Vehicles</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Model.Lines)
+            {
+                <tr>
+                    <td>@line.Name</td>
+                    <td>@line.Location</td>
+                    <td>
+                        @if (line.Status == "Active")
+                        {
+                            <span class="badge bg-success">@line.Status</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-warning">@line.Status</span>
+                        }
+                    </td>
+                    <td>@line.Capacity</td>
+                    <td>@line.Vehicles.Count</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <a href="/" class="btn btn-outline-secondary">← Back to Dashboard</a>
+</div>

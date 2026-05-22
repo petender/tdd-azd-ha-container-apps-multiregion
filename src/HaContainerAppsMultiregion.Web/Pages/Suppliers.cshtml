@@ -1,0 +1,33 @@
+@page
+@model HaContainerAppsMultiregion.Web.Pages.SuppliersModel
+@{
+    ViewData["Title"] = "Supplier Directory";
+}
+
+<div class="container mt-4">
+    <h2>🏢 Supplier Directory</h2>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Country</th>
+                <th>Lead Time (days)</th>
+                <th>Rating</th>
+                <th>Parts Supplied</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in Model.Suppliers)
+            {
+                <tr>
+                    <td>@s.Name</td>
+                    <td>@s.Country</td>
+                    <td>@s.LeadTimeDays</td>
+                    <td>⭐ @s.Rating.ToString("F1")</td>
+                    <td>@s.Parts.Count</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <a href="/" class="btn btn-outline-secondary">← Back to Dashboard</a>
+</div>

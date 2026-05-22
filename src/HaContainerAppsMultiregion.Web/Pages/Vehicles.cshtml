@@ -1,0 +1,43 @@
+@page
+@model HaContainerAppsMultiregion.Web.Pages.VehiclesModel
+@{
+    ViewData["Title"] = "Vehicle Tracking";
+}
+
+<div class="container mt-4">
+    <h2>🚗 Vehicle Tracking</h2>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>VIN</th>
+                <th>Model</th>
+                <th>Production Line</th>
+                <th>Status</th>
+                <th>Start Date</th>
+                <th>Completion</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var v in Model.Vehicles)
+            {
+                var badgeClass = v.Status switch
+                {
+                    "Completed" => "bg-success",
+                    "InProgress" => "bg-primary",
+                    "QualityHold" => "bg-danger",
+                    "Scheduled" => "bg-secondary",
+                    _ => "bg-info"
+                };
+                <tr>
+                    <td><code>@v.VIN</code></td>
+                    <td>@v.Model</td>
+                    <td>@v.ProductionLine.Name</td>
+                    <td><span class="badge @badgeClass">@v.Status</span></td>
+                    <td>@v.StartDate.ToString("yyyy-MM-dd")</td>
+                    <td>@(v.CompletionDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <a href="/" class="btn btn-outline-secondary">← Back to Dashboard</a>
+</div>

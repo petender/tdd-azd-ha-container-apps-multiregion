@@ -1,0 +1,76 @@
+﻿@page
+@model HaContainerAppsMultiregion.Web.Pages.IndexModel
+@{
+    ViewData["Title"] = "Manufacturing Operations Dashboard";
+}
+
+<div class="container mt-4">
+    <h1 class="display-5 mb-4">🏭 Automotive Manufacturing Dashboard</h1>
+
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-bg-primary">
+                <div class="card-body">
+                    <h5 class="card-title">Production Lines</h5>
+                    <p class="card-text display-6">@Model.ActiveLines / @Model.TotalLines</p>
+                    <small>Active / Total</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-bg-success">
+                <div class="card-body">
+                    <h5 class="card-title">Vehicles Completed</h5>
+                    <p class="card-text display-6">@Model.CompletedVehicles</p>
+                    <small>This period</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-bg-warning">
+                <div class="card-body">
+                    <h5 class="card-title">In Progress</h5>
+                    <p class="card-text display-6">@Model.InProgressVehicles</p>
+                    <small>On the line</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-bg-danger">
+                <div class="card-body">
+                    <h5 class="card-title">Quality Holds</h5>
+                    <p class="card-text display-6">@Model.QualityHolds</p>
+                    <small>Requires attention</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">📊 Quick Links</div>
+                <div class="list-group list-group-flush">
+                    <a href="/ProductionLines" class="list-group-item list-group-item-action">Production Lines</a>
+                    <a href="/Vehicles" class="list-group-item list-group-item-action">Vehicle Tracking</a>
+                    <a href="/Parts" class="list-group-item list-group-item-action">Parts Inventory</a>
+                    <a href="/QualityChecks" class="list-group-item list-group-item-action">Quality Control</a>
+                    <a href="/Suppliers" class="list-group-item list-group-item-action">Supplier Directory</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">🖥️ System Info</div>
+                <div class="card-body">
+                    <table class="table table-sm">
+                        <tr><td>Region</td><td><code>@Model.Region</code></td></tr>
+                        <tr><td>Instance</td><td><code>@Model.Hostname</code></td></tr>
+                        <tr><td>Framework</td><td><code>.NET @Environment.Version</code></td></tr>
+                        <tr><td>Database</td><td><code>@Model.DbStatus</code></td></tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
