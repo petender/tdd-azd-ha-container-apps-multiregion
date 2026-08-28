@@ -39,14 +39,22 @@ azd init -t petender/ha-container-apps-multiregion
 4. Last, run azd up to trigger an actual deployment.
 
 ```shell
+azd env set AZURE_SECONDARY_LOCATION westus3
 azd up
 ```
+
+The secondary region defaults to `westus3`. Set `AZURE_SECONDARY_LOCATION` to another supported region when needed.
+The primary and secondary regions must be different, and both must support the availability-zone and Container Apps
+features used by this scenario.
 
 ⏩ Note: you can delete the deployed scenario from the Azure Portal, or by running `azd down` from within the initiated folder.
 
 ## What is the demo scenario about?
 
-This scenario demonstrates high-availability and reliability patterns for Azure Container Apps deployed across two Azure regions (eastus2 and westus3) in an active-passive configuration. The application is a .NET 10 C# web app with automotive/manufacturing seed data that connects to PostgreSQL running on Windows Server 2025 VMs. Azure Front Door provides global load balancing with automatic failover. Power BI connects to the data tier for operational dashboards.
+This scenario demonstrates high-availability and reliability patterns for Azure Container Apps deployed across two
+configurable Azure regions in an active-passive configuration. The application is a .NET 10 C# web app with
+automotive/manufacturing seed data that connects to PostgreSQL running on Windows Server 2025 VMs. Azure Front Door
+provides global load balancing with automatic failover. Power BI connects to the data tier for operational dashboards.
 
 Key demonstration points: multi-region failover, health probes, auto-scaling, NSG-secured VM database tier, and enterprise reliability patterns for manufacturing workloads.
 

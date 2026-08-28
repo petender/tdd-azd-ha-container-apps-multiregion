@@ -20,6 +20,9 @@
 | **Secondary Region** | West US 3 |
 | **azd Environment** | `ha-container-apps-multiregion` |
 
+The table shows the default deployment pair. For another supported pair, set `AZURE_LOCATION` and
+`AZURE_SECONDARY_LOCATION` before `azd up`; the two values must be different.
+
 ---
 
 ## Pre-Demo Setup (10 min before you go live)
