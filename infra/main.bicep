@@ -120,6 +120,8 @@ module containerApps 'modules/container-apps.bicep' = {
     secondaryAppsSubnetId: networking.outputs.secondaryAppsSubnetId
     primaryLogAnalyticsId: monitoring.outputs.primaryLogAnalyticsId
     secondaryLogAnalyticsId: monitoring.outputs.secondaryLogAnalyticsId
+    primaryAppInsightsConnectionString: monitoring.outputs.primaryAppInsightsConnectionString
+    secondaryAppInsightsConnectionString: monitoring.outputs.secondaryAppInsightsConnectionString
     containerRegistryName: containerRegistry.outputs.registryName
     keyVaultName: keyVault.outputs.keyVaultName
   }

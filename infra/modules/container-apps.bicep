@@ -25,6 +25,12 @@ param primaryLogAnalyticsId string
 @description('Secondary Log Analytics workspace resource ID.')
 param secondaryLogAnalyticsId string
 
+@description('Primary Application Insights connection string.')
+param primaryAppInsightsConnectionString string
+
+@description('Secondary Application Insights connection string.')
+param secondaryAppInsightsConnectionString string
+
 @description('Container registry name.')
 param containerRegistryName string
 
@@ -74,7 +80,7 @@ module caPrimary 'br/public:avm/res/app/container-app:0.11.0' = {
   params: {
     name: 'ca-haca-${take(replace(environment, '-', ''), 10)}'
     location: location
-    tags: union(tags, { 'azd-service-name': 'web' })
+    tags: union(tags, { 'azd-service-name': 'web-primary' })
     environmentResourceId: caePrimary.outputs.resourceId
     managedIdentities: {
       systemAssigned: true
@@ -97,6 +103,14 @@ module caPrimary 'br/public:avm/res/app/container-app:0.11.0' = {
           {
             name: 'ASPNETCORE_ENVIRONMENT'
             value: 'Production'
+          }
+          {
+            name: 'AZURE_REGION'
+            value: location
+          }
+          {
+            name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+            value: primaryAppInsightsConnectionString
           }
           {
             name: 'KeyVault__Endpoint'
@@ -129,7 +143,7 @@ module caSecondary 'br/public:avm/res/app/container-app:0.11.0' = {
   params: {
     name: 'ca-haca-sec-${take(replace(environment, '-', ''), 8)}'
     location: secondaryLocation
-    tags: tags
+    tags: union(tags, { 'azd-service-name': 'web-secondary' })
     environmentResourceId: caeSecondary.outputs.resourceId
     managedIdentities: {
       systemAssigned: true
@@ -152,6 +166,14 @@ module caSecondary 'br/public:avm/res/app/container-app:0.11.0' = {
           {
             name: 'ASPNETCORE_ENVIRONMENT'
             value: 'Production'
+          }
+          {
+            name: 'AZURE_REGION'
+            value: secondaryLocation
+          }
+          {
+            name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+            value: secondaryAppInsightsConnectionString
           }
           {
             name: 'KeyVault__Endpoint'

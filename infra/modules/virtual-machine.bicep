@@ -70,7 +70,8 @@ module vmPrimary 'br/public:avm/res/compute/virtual-machine:0.9.0' = {
           {
             name: 'ipconfig1'
             subnetResourceId: primarySubnetId
-            privateIPAllocationMethod: 'Dynamic'
+            privateIPAllocationMethod: 'Static'
+            privateIPAddress: '10.0.2.4'
           }
         ]
       }
@@ -120,7 +121,8 @@ module vmSecondary 'br/public:avm/res/compute/virtual-machine:0.9.0' = {
           {
             name: 'ipconfig1'
             subnetResourceId: secondarySubnetId
-            privateIPAllocationMethod: 'Dynamic'
+            privateIPAllocationMethod: 'Static'
+            privateIPAddress: '10.1.2.4'
           }
         ]
       }

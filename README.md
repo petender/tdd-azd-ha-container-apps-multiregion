@@ -1,6 +1,6 @@
 # 🏗️ HA Container Apps Multi-Region
 
-**A high-availability Azure Container Apps demo deployed across 2 regions (active-passive) with PostgreSQL on Windows Server 2025 VMs, Azure Front Door for global load balancing, and operational monitoring through Azure Monitor and Log Analytics. Targets automotive manufacturing workloads as a reliability-training demo.**
+**An in-progress Azure Container Apps demo for an active-passive, two-region architecture with PostgreSQL on Windows Server 2025 VMs and Azure Front Door. Targets automotive manufacturing workloads as a reliability-training demo.**
 
 💪 This template scenario is part of the larger [Microsoft Trainer Demo Deploy Catalog](https://aka.ms/trainer-demo-deploy).
 
@@ -60,10 +60,9 @@ features used by this scenario.
 
 ## What is the demo scenario about?
 
-This scenario demonstrates high-availability and reliability patterns for Azure Container Apps deployed across two
-configurable Azure regions in an active-passive configuration. The application is a .NET 10 C# web app with
-automotive/manufacturing seed data that connects to PostgreSQL running on Windows Server 2025 VMs. Azure Front Door
-provides global load balancing with automatic failover. Power BI connects to the data tier for operational dashboards.
+This scenario is intended to demonstrate reliability patterns for Azure Container Apps across two configurable
+Azure regions. The .NET 10 application needs PostgreSQL; the template currently creates Windows VMs but does
+not configure PostgreSQL or replication. Front Door can route to healthy app origins once the data tier is ready.
 
 Key demonstration points: multi-region failover, health probes, auto-scaling, NSG-secured VM database tier, and enterprise reliability patterns for manufacturing workloads.
 
@@ -85,17 +84,43 @@ Key demonstration points: multi-region failover, health probes, auto-scaling, NS
 | 2    | Architecture  | ✅ Complete | `02-architecture-assessment.md`  |
 | 3    | Bicep         | ✅ Complete | `infra/`                         |
 | 3b   | Development   | ✅ Complete | `src/HaContainerAppsMultiregion.Web/` |
-| 4    | Deployment    | ✅ Complete | Deployed to Azure                |
+| 4    | Deployment    | Template | Bicep/.NET locally validated only |
 | 5    | Demo Guide    | ⏳ Pending  | `demoguide/`                     |
 
 ## 🌐 Deployed Endpoints
 
 | Endpoint | URL |
 |----------|-----|
-| Primary Container App | use `azd env get-value primaryContainerAppFqdn` |
-| Azure Front Door | `afd-ha-containerapp-ha-container-apps-multiregion` |
+| Primary Container App | `https://$(azd env get-value primaryContainerAppFqdn)` |
+| Azure Front Door | `$(azd env get-value frontDoorEndpoint)` |
 
 ## 🏗️ Deployed Resources
+
+> [!WARNING]
+> The infrastructure provisions two Windows VMs but does not install or
+> replicate PostgreSQL, or configure a database connection for either app.
+> Database-backed pages and end-to-end regional failover cannot work until
+> a database, replication, connectivity, and both app connection strings are
+> configured and tested. Front Door health probes remain unhealthy until the
+> deployed app can connect to its database.
+> The intended database recovery process is manual standby promotion after
+> fencing the old primary. Automatic database failover is not implemented.
+
+The app starts without a database but `/healthz` returns 503 until it can reach
+a writable PostgreSQL primary with the demo schema. Once a database and secure
+connection are configured, initialize an **empty** demo database exactly once,
+from a single process with network access and suitable PostgreSQL permissions:
+
+```shell
+dotnet HaContainerAppsMultiregion.Web.dll --initialize-db
+```
+
+Set `POSTGRESQL_CONNECTION_STRING` securely in that process first; do not put
+passwords in source control or azd environment files. Initialization uses EF
+Core `EnsureCreated`, is not a migration mechanism, and must not run concurrently.
+Both regional apps need their own secure connection configuration. This command
+does not install PostgreSQL, configure replication, fence a failed primary, or
+promote a standby. Those steps are not yet implemented or validated.
 
 | Resource | Name | Region |
 |----------|------|--------|

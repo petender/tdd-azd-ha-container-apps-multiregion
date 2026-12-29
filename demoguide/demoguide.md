@@ -5,6 +5,12 @@
 > **Industry**: Manufacturing / Automotive
 > **Architecture**: Active-passive multi-region with Azure Front Door routing
 
+> [!WARNING]
+> PostgreSQL installation, connectivity, replication, and failover are not
+> provisioned by this template. The database-backed application and the
+> failover walkthrough require those components to be configured and tested
+> separately. References to replication below describe a proposed design.
+
 ---
 
 ## Quick Reference
@@ -30,7 +36,7 @@ The table shows the default deployment pair. For another supported pair, set `AZ
 ### 1. Verify Front Door health
 
 ```powershell
-$afdEndpoint = "the value returned by `azd env get-value frontDoorEndpoint`"
+$afdEndpoint = "$(azd env get-value frontDoorEndpoint)"
 Invoke-WebRequest -Uri $afdEndpoint -UseBasicParsing -TimeoutSec 30 | Select-Object StatusCode
 ```
 
@@ -39,7 +45,7 @@ Expected: `200`
 ### 2. Verify primary Container App directly
 
 ```powershell
-$primaryApp = "use `azd env get-value primaryContainerAppFqdn`"
+$primaryApp = "https://$(azd env get-value primaryContainerAppFqdn)"
 Invoke-WebRequest -Uri $primaryApp -UseBasicParsing -TimeoutSec 30 | Select-Object StatusCode
 ```
 
@@ -68,7 +74,7 @@ Expected: `200`
 
 ```powershell
 # The secondary Container App should respond (even if not receiving Front Door traffic)
-$secondaryApp = "https://ca-haca-sec-hacontai.{fqdn}.westus3.azurecontainerapps.io/"
+$secondaryApp = "https://$(azd env get-value secondaryContainerAppFqdn)"
 Invoke-WebRequest -Uri $secondaryApp -UseBasicParsing -TimeoutSec 30 -ErrorAction SilentlyContinue | Select-Object StatusCode
 ```
 
@@ -129,7 +135,7 @@ Open the primary Container App and show its configuration, then compare with the
 | Min Replicas | 1 | 0 |
 | Max Replicas | 10 | 10 |
 | Scale Rule | HTTP concurrency (100) | HTTP concurrency (100) |
-| Health Probe | `/healthz` every 10s | `/healthz` every 10s |
+| Health Probe | `/healthz` | `/healthz` |
 
 ---
 
@@ -166,7 +172,7 @@ Open the Front Door profile and demonstrate the routing, origin groups, and heal
 │                    Azure Front Door (Global)                  │
 │              afd-ha-containerapp-*.azurefd.net               │
 │                                                              │
-│  Health Probes: GET /healthz every 30s                       │
+│  Health Probes: GET /healthz every 30s                │
 │  Routing: Priority-based (1=Primary, 2=Secondary)           │
 └──────────────────────┬──────────────────────┬───────────────┘
                        │ Priority 1            │ Priority 2
@@ -217,13 +223,13 @@ Show the VM infrastructure supporting the PostgreSQL database tier.
 
 ### Talking Points
 
-- "PostgreSQL runs on Windows Server 2025 VMs — an explicit architectural choice to demonstrate IaaS database management alongside PaaS container hosting."
+- "The Windows Server 2025 VMs are placeholders for a PostgreSQL deployment; PostgreSQL is not installed by this template."
 - "The D4s_v5 gives us 4 vCPU and 16 GB RAM — enough for PostgreSQL shared_buffers and connection pooling."
 - "NSG rules ensure only the Container Apps subnet can reach port 5432 — no public database access."
-- "The secondary VM in West US 3 uses PostgreSQL streaming replication for data protection with ~5 minute RPO."
+- "Streaming replication and its recovery objectives must be configured and verified separately."
 - "Power BI connects through an on-premises data gateway for operational dashboards without exposing the database publicly."
 
-### Data Replication Pattern
+### Proposed Data Replication Pattern
 
 | Aspect | Primary VM (East US 2) | Secondary VM (West US 3) |
 |--------|----------------------|--------------------------|
@@ -304,7 +310,7 @@ Demonstrate auto-scaling behavior of Container Apps under load.
 ```powershell
 # Simple load test (50 concurrent requests)
 1..50 | ForEach-Object -Parallel {
-    Invoke-WebRequest -Uri "the value returned by `azd env get-value frontDoorEndpoint`/" `
+    Invoke-WebRequest -Uri "$(azd env get-value frontDoorEndpoint)/" `
       -UseBasicParsing -TimeoutSec 30 | Out-Null
 } -ThrottleLimit 10
 ```
@@ -336,7 +342,7 @@ Simulate a regional failure and demonstrate automatic Front Door failover.
 while ($true) {
     $start = Get-Date
     try {
-        $r = Invoke-WebRequest -Uri "the value returned by `azd env get-value frontDoorEndpoint`/healthz" `
+        $r = Invoke-WebRequest -Uri "$(azd env get-value frontDoorEndpoint)/healthz" `
           -UseBasicParsing -TimeoutSec 10
         $latency = ((Get-Date) - $start).TotalMilliseconds
         "[$(Get-Date -Format 'HH:mm:ss')] Status: $($r.StatusCode) | Latency: $([int]$latency)ms"
@@ -394,7 +400,7 @@ Open the live application through the Front Door endpoint to show the manufactur
 
 ### Steps
 
-1. Open `the value returned by `azd env get-value frontDoorEndpoint`/`
+1. Open the URL returned by `azd env get-value frontDoorEndpoint`.
 2. Show the manufacturing dashboard with production line metrics
 3. Navigate through the application pages — inventory, quality control
 4. Point out the response headers showing which region served the request

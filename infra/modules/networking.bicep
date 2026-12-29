@@ -71,7 +71,43 @@ module vnetSecondary 'br/public:avm/res/network/virtual-network:0.5.0' = {
   }
 }
 
-// Primary NSG (restrict PostgreSQL access to Container Apps subnet)
+resource primaryNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
+  name: 'vnet-${projectName}-${environment}'
+  dependsOn: [vnetPrimary]
+}
+
+resource secondaryNetwork 'Microsoft.Network/virtualNetworks@2024-05-01' existing = {
+  name: 'vnet-${projectName}-sec-${environment}'
+  dependsOn: [vnetSecondary]
+}
+
+resource primaryToSecondary 'Microsoft.Network/virtualNetworks/virtualNetworkPeerings@2024-05-01' = {
+  parent: primaryNetwork
+  name: 'primary-to-secondary'
+  dependsOn: [vnetSecondary]
+  properties: {
+    remoteVirtualNetwork: { id: secondaryNetwork.id }
+    allowVirtualNetworkAccess: true
+    allowForwardedTraffic: false
+    allowGatewayTransit: false
+    useRemoteGateways: false
+  }
+}
+
+resource secondaryToPrimary 'Microsoft.Network/virtualNetworks/virtualNetworkPeerings@2024-05-01' = {
+  parent: secondaryNetwork
+  name: 'secondary-to-primary'
+  dependsOn: [primaryToSecondary]
+  properties: {
+    remoteVirtualNetwork: { id: primaryNetwork.id }
+    allowVirtualNetworkAccess: true
+    allowForwardedTraffic: false
+    allowGatewayTransit: false
+    useRemoteGateways: false
+  }
+}
+
+// Primary NSG (restrict PostgreSQL access to the app and replication subnets)
 module nsgPrimary 'br/public:avm/res/network/network-security-group:0.5.0' = {
   name: 'nsg-primary-deploy'
   params: {
@@ -86,7 +122,11 @@ module nsgPrimary 'br/public:avm/res/network/network-security-group:0.5.0' = {
           direction: 'Inbound'
           access: 'Allow'
           protocol: 'Tcp'
-          sourceAddressPrefix: '10.0.0.0/23'
+          sourceAddressPrefixes: [
+            '10.0.0.0/23'
+            '10.1.0.0/23'
+            '10.1.2.0/24'
+          ]
           sourcePortRange: '*'
           destinationAddressPrefix: '10.0.2.0/24'
           destinationPortRange: '5432'
@@ -124,7 +164,11 @@ module nsgSecondary 'br/public:avm/res/network/network-security-group:0.5.0' = {
           direction: 'Inbound'
           access: 'Allow'
           protocol: 'Tcp'
-          sourceAddressPrefix: '10.1.0.0/23'
+          sourceAddressPrefixes: [
+            '10.0.0.0/23'
+            '10.1.0.0/23'
+            '10.0.2.0/24'
+          ]
           sourcePortRange: '*'
           destinationAddressPrefix: '10.1.2.0/24'
           destinationPortRange: '5432'
