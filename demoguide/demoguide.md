@@ -11,11 +11,11 @@
 
 | Item | Value |
 |------|-------|
-| **Front Door Endpoint** | `https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net` |
-| **Primary Container App** | `https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/` |
-| **Secondary Container App** | `https://ca-haca-sec-hacontai.{fqdn}.westus3.azurecontainerapps.io/` |
+| **Front Door Endpoint** | `azd env get-value frontDoorEndpoint` |
+| **Primary Container App** | `azd env get-value primaryContainerAppFqdn` |
+| **Secondary Container App** | `azd env get-value secondaryContainerAppFqdn` |
 | **Resource Group** | `rg-ha-container-apps-multiregion` |
-| **Subscription** | `498ab842-278f-45f8-ac5c-dc89061565cd` |
+| **Subscription** | `<current azd subscription>` |
 | **Primary Region** | East US 2 |
 | **Secondary Region** | West US 3 |
 | **azd Environment** | `ha-container-apps-multiregion` |
@@ -30,7 +30,7 @@ The table shows the default deployment pair. For another supported pair, set `AZ
 ### 1. Verify Front Door health
 
 ```powershell
-$afdEndpoint = "https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net"
+$afdEndpoint = "the value returned by `azd env get-value frontDoorEndpoint`"
 Invoke-WebRequest -Uri $afdEndpoint -UseBasicParsing -TimeoutSec 30 | Select-Object StatusCode
 ```
 
@@ -39,7 +39,7 @@ Expected: `200`
 ### 2. Verify primary Container App directly
 
 ```powershell
-$primaryApp = "https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/"
+$primaryApp = "use `azd env get-value primaryContainerAppFqdn`"
 Invoke-WebRequest -Uri $primaryApp -UseBasicParsing -TimeoutSec 30 | Select-Object StatusCode
 ```
 
@@ -49,7 +49,7 @@ Expected: `200`
 
 ```powershell
 @($afdEndpoint, $primaryApp) | ForEach-Object {
-    $r = Invoke-WebRequest -Uri "$_/health" -UseBasicParsing -TimeoutSec 15 -ErrorAction SilentlyContinue
+    $r = Invoke-WebRequest -Uri "$_/healthz" -UseBasicParsing -TimeoutSec 15 -ErrorAction SilentlyContinue
     "$_ => $($r.StatusCode)"
 }
 ```
@@ -129,7 +129,7 @@ Open the primary Container App and show its configuration, then compare with the
 | Min Replicas | 1 | 0 |
 | Max Replicas | 10 | 10 |
 | Scale Rule | HTTP concurrency (100) | HTTP concurrency (100) |
-| Health Probe | `/health` every 10s | `/health` every 10s |
+| Health Probe | `/healthz` every 10s | `/healthz` every 10s |
 
 ---
 
@@ -149,7 +149,7 @@ Open the Front Door profile and demonstrate the routing, origin groups, and heal
 4. Click **Origin groups** → show the origin group with two origins
 5. Show **Origin 1**: Primary Container App FQDN, Priority = 1, Weight = 1000
 6. Show **Origin 2**: Secondary Container App FQDN, Priority = 2, Weight = 1000
-7. Click **Health probes** → show probe path `/health`, interval 30s, protocol HTTPS
+7. Click **Health probes** → show probe path `/healthz`, interval 30s, protocol HTTPS
 8. Click **Routes** → show the default route matching `/*`
 
 ### Talking Points
@@ -166,7 +166,7 @@ Open the Front Door profile and demonstrate the routing, origin groups, and heal
 │                    Azure Front Door (Global)                  │
 │              afd-ha-containerapp-*.azurefd.net               │
 │                                                              │
-│  Health Probes: GET /health every 30s                       │
+│  Health Probes: GET /healthz every 30s                       │
 │  Routing: Priority-based (1=Primary, 2=Secondary)           │
 └──────────────────────┬──────────────────────┬───────────────┘
                        │ Priority 1            │ Priority 2
@@ -304,7 +304,7 @@ Demonstrate auto-scaling behavior of Container Apps under load.
 ```powershell
 # Simple load test (50 concurrent requests)
 1..50 | ForEach-Object -Parallel {
-    Invoke-WebRequest -Uri "https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net/" `
+    Invoke-WebRequest -Uri "the value returned by `azd env get-value frontDoorEndpoint`/" `
       -UseBasicParsing -TimeoutSec 30 | Out-Null
 } -ThrottleLimit 10
 ```
@@ -336,7 +336,7 @@ Simulate a regional failure and demonstrate automatic Front Door failover.
 while ($true) {
     $start = Get-Date
     try {
-        $r = Invoke-WebRequest -Uri "https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net/health" `
+        $r = Invoke-WebRequest -Uri "the value returned by `azd env get-value frontDoorEndpoint`/healthz" `
           -UseBasicParsing -TimeoutSec 10
         $latency = ((Get-Date) - $start).TotalMilliseconds
         "[$(Get-Date -Format 'HH:mm:ss')] Status: $($r.StatusCode) | Latency: $([int]$latency)ms"
@@ -394,7 +394,7 @@ Open the live application through the Front Door endpoint to show the manufactur
 
 ### Steps
 
-1. Open `https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net/`
+1. Open `the value returned by `azd env get-value frontDoorEndpoint`/`
 2. Show the manufacturing dashboard with production line metrics
 3. Navigate through the application pages — inventory, quality control
 4. Point out the response headers showing which region served the request
@@ -475,9 +475,9 @@ If automated screenshot capture is unavailable, open these URLs directly:
 
 | Screenshot | Portal URL |
 |-----------|------------|
-| Resource Group | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/overview` |
-| Primary Container App | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.App/containerApps/ca-haca-hacontaine/containerapp` |
-| Front Door Profile | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.Cdn/profiles/afd-ha-containerapp-ha-container-apps-multiregion/overview` |
-| Container Registry | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.ContainerRegistry/registries/crhacontainerapphacqxbex6/overview` |
-| Key Vault | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.KeyVault/vaults/kv-haca-hacqxbex6/overview` |
-| Live Application | `https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/` |
+| Resource Group | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/overview` |
+| Primary Container App | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.App/containerApps/ca-haca-hacontaine/containerapp` |
+| Front Door Profile | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.Cdn/profiles/afd-ha-containerapp-ha-container-apps-multiregion/overview` |
+| Container Registry | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.ContainerRegistry/registries/crhacontainerapphacqxbex6/overview` |
+| Key Vault | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.KeyVault/vaults/kv-haca-hacqxbex6/overview` |
+| Live Application | `azd env get-value primaryContainerAppFqdn` |

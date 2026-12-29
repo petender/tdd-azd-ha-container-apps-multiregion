@@ -51,7 +51,7 @@ module frontDoor 'br/public:avm/res/cdn/profile:0.7.0' = {
           additionalLatencyInMilliseconds: 50
         }
         healthProbeSettings: {
-          probePath: '/health'
+          probePath: '/healthz'
           probeRequestType: 'GET'
           probeProtocol: 'Https'
           probeIntervalInSeconds: 30

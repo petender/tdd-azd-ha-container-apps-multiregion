@@ -7,9 +7,6 @@ param secondaryLocation string
 @description('Environment name.')
 param environment string
 
-@description('Project name.')
-param projectName string
-
 @description('Resource tags.')
 param tags object
 
@@ -17,7 +14,7 @@ param tags object
 param uniqueSuffix string
 
 // ACR naming (alphanumeric only, max 50 chars)
-var acrName = 'cr${replace(projectName, '-', '')}${take(replace(environment, '-', ''), 3)}${take(uniqueSuffix, 6)}'
+var acrName = 'crha1${take(replace(environment, '-', ''), 8)}${take(uniqueSuffix, 6)}'
 
 module containerRegistry 'br/public:avm/res/container-registry/registry:0.6.0' = {
   name: '${acrName}-deploy'

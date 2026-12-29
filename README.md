@@ -1,6 +1,6 @@
 # 🏗️ HA Container Apps Multi-Region
 
-**A high-availability Azure Container Apps demo deployed across 2 regions (active-passive) with PostgreSQL on Windows Server 2025 VMs, Azure Front Door for global load balancing, and Power BI for operational dashboarding. Targets automotive manufacturing workloads requiring 99.99% uptime.**
+**A high-availability Azure Container Apps demo deployed across 2 regions (active-passive) with PostgreSQL on Windows Server 2025 VMs, Azure Front Door for global load balancing, and operational monitoring through Azure Monitor and Log Analytics. Targets automotive manufacturing workloads as a reliability-training demo.**
 
 💪 This template scenario is part of the larger [Microsoft Trainer Demo Deploy Catalog](https://aka.ms/trainer-demo-deploy).
 
@@ -38,6 +38,15 @@ azd init -t petender/ha-container-apps-multiregion
 
 4. Last, run azd up to trigger an actual deployment.
 
+Set the required PostgreSQL VM administrator password for the azd shell before deployment:
+
+```shell
+export VM_ADMIN_USERNAME=azureadmin
+export VM_ADMIN_PASSWORD="<strong password>"
+```
+
+On PowerShell, use `$env:VM_ADMIN_PASSWORD = "<strong password>"`. Do not commit the value.
+
 ```shell
 azd env set AZURE_SECONDARY_LOCATION westus3
 azd up
@@ -66,7 +75,7 @@ Key demonstration points: multi-region failover, health probes, auto-scaling, NS
 | **Last Updated** | 2026-05-15                     |
 | **Primary Region** | eastus2                      |
 | **Secondary Region** | westus3                    |
-| **Status**       | ✅ Deployed                    |
+| **Status**       | Template audit complete; live deployment not validated                    |
 
 ## 📍 Progress
 
@@ -83,7 +92,7 @@ Key demonstration points: multi-region failover, health probes, auto-scaling, NS
 
 | Endpoint | URL |
 |----------|-----|
-| Primary Container App | https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/ |
+| Primary Container App | use `azd env get-value primaryContainerAppFqdn` |
 | Azure Front Door | `afd-ha-containerapp-ha-container-apps-multiregion` |
 
 ## 🏗️ Deployed Resources

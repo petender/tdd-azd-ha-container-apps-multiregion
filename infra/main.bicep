@@ -16,10 +16,12 @@ param projectName string = 'ha-containerapp'
 @description('Principal ID of the deploying user (azd auto-provides via AZURE_PRINCIPAL_ID).')
 param principalId string
 
+@minLength(1)
 @description('VM admin username for PostgreSQL VMs.')
 @secure()
 param vmAdminUsername string
 
+@minLength(12)
 @description('VM admin password for PostgreSQL VMs.')
 @secure()
 param vmAdminPassword string
@@ -85,7 +87,6 @@ module containerRegistry 'modules/container-registry.bicep' = {
     location: location
     secondaryLocation: secondaryLocation
     environment: environment
-    projectName: projectName
     tags: tags
     uniqueSuffix: uniqueSuffix
   }
@@ -97,7 +98,6 @@ module virtualMachines 'modules/virtual-machine.bicep' = {
   params: {
     location: location
     secondaryLocation: secondaryLocation
-    environment: environment
     tags: tags
     uniqueSuffix: uniqueSuffix
     adminUsername: vmAdminUsername

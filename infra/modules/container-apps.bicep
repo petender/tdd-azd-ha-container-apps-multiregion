@@ -204,9 +204,14 @@ resource secondaryAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
+// Reference existing Key Vault for least-privilege role assignment scope
+resource kv 'Microsoft.KeyVault/vaults@2024-11-01' existing = {
+  name: keyVaultName}
+
 // Key Vault Secrets User role for primary Container App
 resource primaryKvRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(keyVaultName, primaryCaName, keyVaultSecretsUserRoleId)
+  scope: kv
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
     principalId: caPrimary.outputs.systemAssignedMIPrincipalId
@@ -217,6 +222,7 @@ resource primaryKvRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 // Key Vault Secrets User role for secondary Container App
 resource secondaryKvRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(keyVaultName, secondaryCaName, keyVaultSecretsUserRoleId)
+  scope: kv
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
     principalId: caSecondary.outputs.systemAssignedMIPrincipalId

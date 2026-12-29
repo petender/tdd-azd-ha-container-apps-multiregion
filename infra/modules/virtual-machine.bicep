@@ -4,9 +4,6 @@ param location string
 @description('Secondary Azure region.')
 param secondaryLocation string
 
-@description('Environment name.')
-param environment string
-
 @description('Resource tags.')
 param tags object
 

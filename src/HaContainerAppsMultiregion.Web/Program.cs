@@ -6,7 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 // PostgreSQL via EF Core — connection string from env var or appsettings
 var connectionString = builder.Configuration.GetConnectionString("PostgreSQL")
     ?? Environment.GetEnvironmentVariable("POSTGRESQL_CONNECTION_STRING")
-    ?? "Host=localhost;Database=manufacturing;Username=postgres;Password=postgres";
+    ?? "Host=localhost;Database=manufacturing;Username=postgres";
 
 builder.Services.AddDbContext<ManufacturingDbContext>(options =>
     options.UseNpgsql(connectionString));
