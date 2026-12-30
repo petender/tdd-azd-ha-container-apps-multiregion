@@ -16,13 +16,40 @@ param projectName string = 'ha-containerapp'
 @description('Principal ID of the deploying user (azd auto-provides via AZURE_PRINCIPAL_ID).')
 param principalId string
 
+@minLength(1)
 @description('VM admin username for PostgreSQL VMs.')
 @secure()
 param vmAdminUsername string
 
+@minLength(12)
 @description('VM admin password for PostgreSQL VMs.')
 @secure()
 param vmAdminPassword string
+
+@minLength(12)
+@description('PostgreSQL superuser password.')
+@secure()
+param postgresAdminPassword string
+
+@minLength(12)
+@description('PostgreSQL replication password.')
+@secure()
+param postgresReplicationPassword string
+
+@minLength(12)
+@description('PostgreSQL application user password.')
+@secure()
+param postgresAppPassword string
+
+@description('EDB PostgreSQL Windows x64 installer URL.')
+param postgresInstallerUrl string
+@description('SHA-256 published by EDB for the selected installer.')
+@minLength(64)
+@maxLength(64)
+param postgresInstallerSha256 string
+
+@description('Set by the failover script. Keeps the old primary fenced and skips database bootstrap.')
+param postgresFailedOver bool = false
 
 // Variables
 var uniqueSuffix = uniqueString(resourceGroup().id)
@@ -63,6 +90,7 @@ module networking 'modules/networking.bicep' = {
     environment: environment
     projectName: projectName
     tags: tags
+    fencePrimaryDatabase: postgresFailedOver
   }
 }
 
@@ -85,7 +113,6 @@ module containerRegistry 'modules/container-registry.bicep' = {
     location: location
     secondaryLocation: secondaryLocation
     environment: environment
-    projectName: projectName
     tags: tags
     uniqueSuffix: uniqueSuffix
   }
@@ -97,7 +124,6 @@ module virtualMachines 'modules/virtual-machine.bicep' = {
   params: {
     location: location
     secondaryLocation: secondaryLocation
-    environment: environment
     tags: tags
     uniqueSuffix: uniqueSuffix
     adminUsername: vmAdminUsername
@@ -107,10 +133,29 @@ module virtualMachines 'modules/virtual-machine.bicep' = {
   }
 }
 
+// Module: PostgreSQL install and streaming replication
+module postgresql 'modules/postgresql.bicep' = if (!postgresFailedOver) {
+  name: 'postgresql-deploy'
+  params: {
+    location: location
+    secondaryLocation: secondaryLocation
+    primaryVmName: virtualMachines.outputs.primaryVmName
+    secondaryVmName: virtualMachines.outputs.secondaryVmName
+    installerUrl: postgresInstallerUrl
+    installerSha256: postgresInstallerSha256
+    adminPassword: postgresAdminPassword
+    replicationPassword: postgresReplicationPassword
+    appPassword: postgresAppPassword
+  }
+}
+
 // Module: Container Apps (environments + apps per region)
 module containerApps 'modules/container-apps.bicep' = {
   name: 'container-apps-deploy'
+  dependsOn: [postgresql]
   params: {
+    // Npgsql picks whichever host is the writable primary, so promotion needs no app change.
+    postgresConnectionString: 'Host=10.0.2.4,10.1.2.4;Port=5432;Database=manufacturing;Username=app_user;Password=${postgresAppPassword};SSL Mode=Require;Target Session Attributes=read-write;Timeout=5'
     location: location
     secondaryLocation: secondaryLocation
     environment: environment
@@ -120,6 +165,8 @@ module containerApps 'modules/container-apps.bicep' = {
     secondaryAppsSubnetId: networking.outputs.secondaryAppsSubnetId
     primaryLogAnalyticsId: monitoring.outputs.primaryLogAnalyticsId
     secondaryLogAnalyticsId: monitoring.outputs.secondaryLogAnalyticsId
+    primaryAppInsightsConnectionString: monitoring.outputs.primaryAppInsightsConnectionString
+    secondaryAppInsightsConnectionString: monitoring.outputs.secondaryAppInsightsConnectionString
     containerRegistryName: containerRegistry.outputs.registryName
     keyVaultName: keyVault.outputs.keyVaultName
   }
@@ -144,4 +191,7 @@ output primaryContainerAppFqdn string = containerApps.outputs.primaryContainerAp
 output secondaryContainerAppFqdn string = containerApps.outputs.secondaryContainerAppFqdn
 output containerRegistryLoginServer string = containerRegistry.outputs.loginServer
 output keyVaultName string = keyVault.outputs.keyVaultName
+output primaryDbVmName string = virtualMachines.outputs.primaryVmName
+output secondaryDbVmName string = virtualMachines.outputs.secondaryVmName
+output primaryDbNsgName string = networking.outputs.primaryDbNsgName
 output primaryLogAnalyticsName string = monitoring.outputs.primaryLogAnalyticsName

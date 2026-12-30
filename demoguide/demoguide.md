@@ -5,17 +5,22 @@
 > **Industry**: Manufacturing / Automotive
 > **Architecture**: Active-passive multi-region with Azure Front Door routing
 
+> [!WARNING]
+> `azd up` installs PostgreSQL 18 with streaming replication, but the Windows
+> installation has not yet been validated in a live deployment. Rehearse the
+> whole walkthrough, including database failover, before presenting.
+
 ---
 
 ## Quick Reference
 
 | Item | Value |
 |------|-------|
-| **Front Door Endpoint** | `https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net` |
-| **Primary Container App** | `https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/` |
-| **Secondary Container App** | `https://ca-haca-sec-hacontai.{fqdn}.westus3.azurecontainerapps.io/` |
+| **Front Door Endpoint** | `azd env get-value frontDoorEndpoint` |
+| **Primary Container App** | `azd env get-value primaryContainerAppFqdn` |
+| **Secondary Container App** | `azd env get-value secondaryContainerAppFqdn` |
 | **Resource Group** | `rg-ha-container-apps-multiregion` |
-| **Subscription** | `498ab842-278f-45f8-ac5c-dc89061565cd` |
+| **Subscription** | `<current azd subscription>` |
 | **Primary Region** | East US 2 |
 | **Secondary Region** | West US 3 |
 | **azd Environment** | `ha-container-apps-multiregion` |
@@ -30,7 +35,7 @@ The table shows the default deployment pair. For another supported pair, set `AZ
 ### 1. Verify Front Door health
 
 ```powershell
-$afdEndpoint = "https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net"
+$afdEndpoint = "$(azd env get-value frontDoorEndpoint)"
 Invoke-WebRequest -Uri $afdEndpoint -UseBasicParsing -TimeoutSec 30 | Select-Object StatusCode
 ```
 
@@ -39,7 +44,7 @@ Expected: `200`
 ### 2. Verify primary Container App directly
 
 ```powershell
-$primaryApp = "https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/"
+$primaryApp = "https://$(azd env get-value primaryContainerAppFqdn)"
 Invoke-WebRequest -Uri $primaryApp -UseBasicParsing -TimeoutSec 30 | Select-Object StatusCode
 ```
 
@@ -49,7 +54,7 @@ Expected: `200`
 
 ```powershell
 @($afdEndpoint, $primaryApp) | ForEach-Object {
-    $r = Invoke-WebRequest -Uri "$_/health" -UseBasicParsing -TimeoutSec 15 -ErrorAction SilentlyContinue
+    $r = Invoke-WebRequest -Uri "$_/healthz" -UseBasicParsing -TimeoutSec 15 -ErrorAction SilentlyContinue
     "$_ => $($r.StatusCode)"
 }
 ```
@@ -68,7 +73,7 @@ Expected: `200`
 
 ```powershell
 # The secondary Container App should respond (even if not receiving Front Door traffic)
-$secondaryApp = "https://ca-haca-sec-hacontai.{fqdn}.westus3.azurecontainerapps.io/"
+$secondaryApp = "https://$(azd env get-value secondaryContainerAppFqdn)"
 Invoke-WebRequest -Uri $secondaryApp -UseBasicParsing -TimeoutSec 30 -ErrorAction SilentlyContinue | Select-Object StatusCode
 ```
 
@@ -129,7 +134,7 @@ Open the primary Container App and show its configuration, then compare with the
 | Min Replicas | 1 | 0 |
 | Max Replicas | 10 | 10 |
 | Scale Rule | HTTP concurrency (100) | HTTP concurrency (100) |
-| Health Probe | `/health` every 10s | `/health` every 10s |
+| Health Probe | `/healthz` | `/healthz` |
 
 ---
 
@@ -149,7 +154,7 @@ Open the Front Door profile and demonstrate the routing, origin groups, and heal
 4. Click **Origin groups** → show the origin group with two origins
 5. Show **Origin 1**: Primary Container App FQDN, Priority = 1, Weight = 1000
 6. Show **Origin 2**: Secondary Container App FQDN, Priority = 2, Weight = 1000
-7. Click **Health probes** → show probe path `/health`, interval 30s, protocol HTTPS
+7. Click **Health probes** → show probe path `/healthz`, interval 30s, protocol HTTPS
 8. Click **Routes** → show the default route matching `/*`
 
 ### Talking Points
@@ -166,7 +171,7 @@ Open the Front Door profile and demonstrate the routing, origin groups, and heal
 │                    Azure Front Door (Global)                  │
 │              afd-ha-containerapp-*.azurefd.net               │
 │                                                              │
-│  Health Probes: GET /health every 30s                       │
+│  Health Probes: GET /healthz every 30s                │
 │  Routing: Priority-based (1=Primary, 2=Secondary)           │
 └──────────────────────┬──────────────────────┬───────────────┘
                        │ Priority 1            │ Priority 2
@@ -217,20 +222,19 @@ Show the VM infrastructure supporting the PostgreSQL database tier.
 
 ### Talking Points
 
-- "PostgreSQL runs on Windows Server 2025 VMs — an explicit architectural choice to demonstrate IaaS database management alongside PaaS container hosting."
+- "`azd up` installs PostgreSQL on both Windows Server 2025 VMs through Azure Run Command."
 - "The D4s_v5 gives us 4 vCPU and 16 GB RAM — enough for PostgreSQL shared_buffers and connection pooling."
-- "NSG rules ensure only the Container Apps subnet can reach port 5432 — no public database access."
-- "The secondary VM in West US 3 uses PostgreSQL streaming replication for data protection with ~5 minute RPO."
-- "Power BI connects through an on-premises data gateway for operational dashboards without exposing the database publicly."
+- "NSG rules ensure only the Container Apps subnets and the peer database can reach port 5432 — no public database access."
+- "Replication is asynchronous and uses TLS, so a failover can lose the most recent transactions."
 
 ### Data Replication Pattern
 
 | Aspect | Primary VM (East US 2) | Secondary VM (West US 3) |
 |--------|----------------------|--------------------------|
 | Role | Read-Write | Read-Only Replica |
-| Replication | Source | Streaming Replication |
-| RPO | — | ~5 minutes |
-| Promotion | N/A | Manual (failover runbook) |
+| Replication | Source | Streaming Replication (asynchronous) |
+| RPO | — | Depends on replication lag |
+| Promotion | N/A | Manual (`scripts/Invoke-PostgresFailover.ps1`) |
 
 ---
 
@@ -247,7 +251,7 @@ Show the VNet topology and security controls.
 3. Navigate to **NSG** → show inbound rules (deny all except Container Apps → PostgreSQL)
 4. Navigate to **Key Vault** → `kv-haca-hacqxbex6`
 5. Show **Access configuration** → RBAC authorization model
-6. Show **Secrets** → connection strings stored securely
+6. Show the Container App **Secrets** → the `postgres-connection` secret
 
 ### Talking Points
 
@@ -304,7 +308,7 @@ Demonstrate auto-scaling behavior of Container Apps under load.
 ```powershell
 # Simple load test (50 concurrent requests)
 1..50 | ForEach-Object -Parallel {
-    Invoke-WebRequest -Uri "https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net/" `
+    Invoke-WebRequest -Uri "$(azd env get-value frontDoorEndpoint)/" `
       -UseBasicParsing -TimeoutSec 30 | Out-Null
 } -ThrottleLimit 10
 ```
@@ -336,7 +340,7 @@ Simulate a regional failure and demonstrate automatic Front Door failover.
 while ($true) {
     $start = Get-Date
     try {
-        $r = Invoke-WebRequest -Uri "https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net/health" `
+        $r = Invoke-WebRequest -Uri "$(azd env get-value frontDoorEndpoint)/healthz" `
           -UseBasicParsing -TimeoutSec 10
         $latency = ((Get-Date) - $start).TotalMilliseconds
         "[$(Get-Date -Format 'HH:mm:ss')] Status: $($r.StatusCode) | Latency: $([int]$latency)ms"
@@ -382,6 +386,17 @@ az containerapp update `
 - "Recovery is equally automatic — once the primary is healthy, Front Door prefers it again due to priority routing."
 - "RTO of ~60 seconds meets our 15-minute target with significant margin."
 
+### Optional: Database Failover (run last)
+
+This is one-way; redeploy to reset the demo. From the project folder:
+
+```powershell
+./scripts/Invoke-PostgresFailover.ps1
+```
+
+The script fences and deallocates the old primary before promoting the standby. Both apps return 503 on `/healthz`
+during the outage and reconnect to the new primary without configuration changes.
+
 ---
 
 ## Section 10: The Running Application (5 min)
@@ -394,7 +409,7 @@ Open the live application through the Front Door endpoint to show the manufactur
 
 ### Steps
 
-1. Open `https://afd-ha-containerapp-ha-container-apps-multiregion.azurefd.net/`
+1. Open the URL returned by `azd env get-value frontDoorEndpoint`.
 2. Show the manufacturing dashboard with production line metrics
 3. Navigate through the application pages — inventory, quality control
 4. Point out the response headers showing which region served the request
@@ -462,7 +477,7 @@ az group delete --name rg-ha-container-apps-multiregion --yes --no-wait
 | Issue | Symptom | Resolution |
 |-------|---------|------------|
 | Front Door returns 503 | Both origins unhealthy | Verify Container Apps are running: `az containerapp show --name ca-haca-hacontaine -g rg-ha-container-apps-multiregion --query "properties.runningStatus"` |
-| App shows database errors | PostgreSQL VM stopped or NSG blocking | RDP into VM, check PostgreSQL service: `Get-Service postgresql*` |
+| App shows database errors | PostgreSQL VM stopped or NSG blocking | Use VM **Run command** (RDP is blocked): `Get-Service postgresql*` |
 | Cold start in secondary | First request after failover takes >5s | Expected behavior — subsequent requests are fast; min-replicas=0 by design |
 | ACR pull failures | 401 or timeout on container start | Verify managed identity assignment: `az containerapp identity show` |
 | Front Door not failing over | Primary unhealthy but no redirect | Check health probe path returns 200; verify probe interval and threshold settings |
@@ -475,9 +490,9 @@ If automated screenshot capture is unavailable, open these URLs directly:
 
 | Screenshot | Portal URL |
 |-----------|------------|
-| Resource Group | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/overview` |
-| Primary Container App | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.App/containerApps/ca-haca-hacontaine/containerapp` |
-| Front Door Profile | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.Cdn/profiles/afd-ha-containerapp-ha-container-apps-multiregion/overview` |
-| Container Registry | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.ContainerRegistry/registries/crhacontainerapphacqxbex6/overview` |
-| Key Vault | `https://portal.azure.com/#@/resource/subscriptions/498ab842-278f-45f8-ac5c-dc89061565cd/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.KeyVault/vaults/kv-haca-hacqxbex6/overview` |
-| Live Application | `https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/` |
+| Resource Group | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/overview` |
+| Primary Container App | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.App/containerApps/ca-haca-hacontaine/containerapp` |
+| Front Door Profile | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.Cdn/profiles/afd-ha-containerapp-ha-container-apps-multiregion/overview` |
+| Container Registry | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.ContainerRegistry/registries/crhacontainerapphacqxbex6/overview` |
+| Key Vault | `https://portal.azure.com/#@/resource/subscriptions/<current azd subscription>/resourceGroups/rg-ha-container-apps-multiregion/providers/Microsoft.KeyVault/vaults/kv-haca-hacqxbex6/overview` |
+| Live Application | `azd env get-value primaryContainerAppFqdn` |

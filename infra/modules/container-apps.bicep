@@ -25,11 +25,32 @@ param primaryLogAnalyticsId string
 @description('Secondary Log Analytics workspace resource ID.')
 param secondaryLogAnalyticsId string
 
+@description('Primary Application Insights connection string.')
+param primaryAppInsightsConnectionString string
+
+@description('Secondary Application Insights connection string.')
+param secondaryAppInsightsConnectionString string
+
 @description('Container registry name.')
 param containerRegistryName string
 
 @description('Key Vault name.')
 param keyVaultName string
+
+@description('PostgreSQL connection string for both apps.')
+@secure()
+param postgresConnectionString string
+
+var postgresSecrets = {
+  secureList: [
+    { name: 'postgres-connection', value: postgresConnectionString }
+  ]
+}
+
+var databaseEnv = [
+  { name: 'POSTGRESQL_CONNECTION_STRING', secretRef: 'postgres-connection' }
+  { name: 'INITIALIZE_DATABASE', value: 'true' }
+]
 
 // Role definition IDs
 var acrPullRoleId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
@@ -74,8 +95,9 @@ module caPrimary 'br/public:avm/res/app/container-app:0.11.0' = {
   params: {
     name: 'ca-haca-${take(replace(environment, '-', ''), 10)}'
     location: location
-    tags: union(tags, { 'azd-service-name': 'web' })
+    tags: union(tags, { 'azd-service-name': 'web-primary' })
     environmentResourceId: caePrimary.outputs.resourceId
+    secrets: postgresSecrets
     managedIdentities: {
       systemAssigned: true
     }
@@ -93,16 +115,24 @@ module caPrimary 'br/public:avm/res/app/container-app:0.11.0' = {
           cpu: '0.5'
           memory: '1Gi'
         }
-        env: [
+        env: concat(databaseEnv, [
           {
             name: 'ASPNETCORE_ENVIRONMENT'
             value: 'Production'
           }
           {
+            name: 'AZURE_REGION'
+            value: location
+          }
+          {
+            name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+            value: primaryAppInsightsConnectionString
+          }
+          {
             name: 'KeyVault__Endpoint'
             value: 'https://${keyVaultName}${az.environment().suffixes.keyvaultDns}'
           }
-        ]
+        ])
       }
     ]
     scaleMinReplicas: 1
@@ -129,8 +159,9 @@ module caSecondary 'br/public:avm/res/app/container-app:0.11.0' = {
   params: {
     name: 'ca-haca-sec-${take(replace(environment, '-', ''), 8)}'
     location: secondaryLocation
-    tags: tags
+    tags: union(tags, { 'azd-service-name': 'web-secondary' })
     environmentResourceId: caeSecondary.outputs.resourceId
+    secrets: postgresSecrets
     managedIdentities: {
       systemAssigned: true
     }
@@ -148,16 +179,24 @@ module caSecondary 'br/public:avm/res/app/container-app:0.11.0' = {
           cpu: '0.5'
           memory: '1Gi'
         }
-        env: [
+        env: concat(databaseEnv, [
           {
             name: 'ASPNETCORE_ENVIRONMENT'
             value: 'Production'
           }
           {
+            name: 'AZURE_REGION'
+            value: secondaryLocation
+          }
+          {
+            name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+            value: secondaryAppInsightsConnectionString
+          }
+          {
             name: 'KeyVault__Endpoint'
             value: 'https://${keyVaultName}${az.environment().suffixes.keyvaultDns}'
           }
-        ]
+        ])
       }
     ]
     scaleMinReplicas: 0
@@ -204,9 +243,14 @@ resource secondaryAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
+// Reference existing Key Vault for least-privilege role assignment scope
+resource kv 'Microsoft.KeyVault/vaults@2024-11-01' existing = {
+  name: keyVaultName}
+
 // Key Vault Secrets User role for primary Container App
 resource primaryKvRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(keyVaultName, primaryCaName, keyVaultSecretsUserRoleId)
+  scope: kv
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
     principalId: caPrimary.outputs.systemAssignedMIPrincipalId
@@ -217,6 +261,7 @@ resource primaryKvRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 // Key Vault Secrets User role for secondary Container App
 resource secondaryKvRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(keyVaultName, secondaryCaName, keyVaultSecretsUserRoleId)
+  scope: kv
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
     principalId: caSecondary.outputs.systemAssignedMIPrincipalId

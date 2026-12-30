@@ -1,6 +1,6 @@
 # 🏗️ HA Container Apps Multi-Region
 
-**A high-availability Azure Container Apps demo deployed across 2 regions (active-passive) with PostgreSQL on Windows Server 2025 VMs, Azure Front Door for global load balancing, and Power BI for operational dashboarding. Targets automotive manufacturing workloads requiring 99.99% uptime.**
+**An in-progress Azure Container Apps demo for an active-passive, two-region architecture with PostgreSQL on Windows Server 2025 VMs and Azure Front Door. Targets automotive manufacturing workloads as a reliability-training demo.**
 
 💪 This template scenario is part of the larger [Microsoft Trainer Demo Deploy Catalog](https://aka.ms/trainer-demo-deploy).
 
@@ -38,6 +38,24 @@ azd init -t petender/ha-container-apps-multiregion
 
 4. Last, run azd up to trigger an actual deployment.
 
+Set the VM and PostgreSQL passwords in your shell before deployment (PowerShell shown; do not commit them):
+
+```powershell
+$env:VM_ADMIN_PASSWORD = "<strong password>"
+$env:POSTGRES_ADMIN_PASSWORD = "<strong password>"
+$env:POSTGRES_REPLICATION_PASSWORD = "<strong password>"
+$env:POSTGRES_APP_PASSWORD = "<strong password>"
+$env:POSTGRES_INSTALLER_URL = "<PostgreSQL 18 Windows x64 installer link from EDB>"
+$env:POSTGRES_INSTALLER_SHA256 = "<64-character SHA-256 from EDB>"
+```
+
+Select the current PostgreSQL **18** Windows x64 installer and matching SHA-256 from the
+[official EDB download page](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads).
+The script accepts only the EDB HTTPS download host and verifies both the checksum and publisher signature.
+
+PostgreSQL passwords must be 12-64 characters from `A-Z a-z 0-9 ! @ # % * _ + = . -`. Use the same values on every
+redeployment; changing them later does not update the database.
+
 ```shell
 azd env set AZURE_SECONDARY_LOCATION westus3
 azd up
@@ -51,10 +69,9 @@ features used by this scenario.
 
 ## What is the demo scenario about?
 
-This scenario demonstrates high-availability and reliability patterns for Azure Container Apps deployed across two
-configurable Azure regions in an active-passive configuration. The application is a .NET 10 C# web app with
-automotive/manufacturing seed data that connects to PostgreSQL running on Windows Server 2025 VMs. Azure Front Door
-provides global load balancing with automatic failover. Power BI connects to the data tier for operational dashboards.
+This scenario is intended to demonstrate reliability patterns for Azure Container Apps across two configurable
+Azure regions. The .NET 10 application uses PostgreSQL 18 on two Windows Server 2025 VMs with asynchronous
+streaming replication. Both apps connect to whichever database is the writable primary.
 
 Key demonstration points: multi-region failover, health probes, auto-scaling, NSG-secured VM database tier, and enterprise reliability patterns for manufacturing workloads.
 
@@ -66,7 +83,7 @@ Key demonstration points: multi-region failover, health probes, auto-scaling, NS
 | **Last Updated** | 2026-05-15                     |
 | **Primary Region** | eastus2                      |
 | **Secondary Region** | westus3                    |
-| **Status**       | ✅ Deployed                    |
+| **Status**       | Template audit complete; live deployment not validated                    |
 
 ## 📍 Progress
 
@@ -76,17 +93,57 @@ Key demonstration points: multi-region failover, health probes, auto-scaling, NS
 | 2    | Architecture  | ✅ Complete | `02-architecture-assessment.md`  |
 | 3    | Bicep         | ✅ Complete | `infra/`                         |
 | 3b   | Development   | ✅ Complete | `src/HaContainerAppsMultiregion.Web/` |
-| 4    | Deployment    | ✅ Complete | Deployed to Azure                |
+| 4    | Deployment    | Template | Bicep/.NET locally validated only |
 | 5    | Demo Guide    | ⏳ Pending  | `demoguide/`                     |
 
 ## 🌐 Deployed Endpoints
 
 | Endpoint | URL |
 |----------|-----|
-| Primary Container App | https://ca-haca-hacontaine.wittybush-936a82cb.eastus2.azurecontainerapps.io/ |
-| Azure Front Door | `afd-ha-containerapp-ha-container-apps-multiregion` |
+| Primary Container App | `https://$(azd env get-value primaryContainerAppFqdn)` |
+| Azure Front Door | `$(azd env get-value frontDoorEndpoint)` |
 
 ## 🏗️ Deployed Resources
+
+> [!WARNING]
+> The Windows installation scripts have not yet been validated in a live Azure
+> deployment. Replication settings, app connectivity and promotion were tested
+> with Linux PostgreSQL containers only.
+
+### What `azd up` does for the database
+
+1. Adds NAT gateways so the VMs (no public IP) can download PostgreSQL.
+2. Runs [`scripts/Install-PostgreSql.ps1`](scripts/Install-PostgreSql.ps1) through Azure Run Command, primary first:
+   formats the data disk, verifies the installer signature, installs silently, enables TLS and creates the users,
+   database and replication slot.
+3. Builds the standby with `pg_basebackup`.
+4. Stores the connection string as a Container Apps secret. The app creates the schema and demo data on first start.
+
+Installation and certificate generation use Windows-native tools rather than winget or an extra OpenSSL CLI.
+Completed nodes are not rebuilt on redeployment. An interrupted base backup fails closed for manual inspection;
+it never deletes database files or rebuilds a potentially promoted node. On failure, check the VM's
+`install-postgresql` run command:
+
+```shell
+az vm run-command show -g <resource-group> --vm-name <vm> --run-command-name install-postgresql --instance-view
+```
+
+The TLS certificate is self-signed: traffic is encrypted, but the server identity is not verified.
+
+### Database failover (manual)
+
+Simulate or confirm loss of the primary, then run this from the project folder (PowerShell 7, `az` and `azd` signed in):
+
+```powershell
+./scripts/Invoke-PostgresFailover.ps1
+```
+
+It blocks port 5432 on the old primary, deallocates it, then promotes the standby. It stops if the old primary cannot
+be confirmed deallocated. The apps reconnect without changes. Recently committed transactions can be lost because
+replication is asynchronous. Keep the old VM deallocated; failback is not automated, so use `azd down` and redeploy to
+reset the demo. The script sets `POSTGRES_FAILED_OVER=true` in the azd environment so later provisioning keeps the fence.
+Do not run `azd up` from a different environment or machine with that setting missing: it could remove the fence.
+After `azd down` has deleted both VMs and their disks, run `azd env set POSTGRES_FAILED_OVER false` before redeploying.
 
 | Resource | Name | Region |
 |----------|------|--------|
