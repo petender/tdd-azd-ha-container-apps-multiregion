@@ -37,6 +37,21 @@ param containerRegistryName string
 @description('Key Vault name.')
 param keyVaultName string
 
+@description('PostgreSQL connection string for both apps.')
+@secure()
+param postgresConnectionString string
+
+var postgresSecrets = {
+  secureList: [
+    { name: 'postgres-connection', value: postgresConnectionString }
+  ]
+}
+
+var databaseEnv = [
+  { name: 'POSTGRESQL_CONNECTION_STRING', secretRef: 'postgres-connection' }
+  { name: 'INITIALIZE_DATABASE', value: 'true' }
+]
+
 // Role definition IDs
 var acrPullRoleId = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
@@ -82,6 +97,7 @@ module caPrimary 'br/public:avm/res/app/container-app:0.11.0' = {
     location: location
     tags: union(tags, { 'azd-service-name': 'web-primary' })
     environmentResourceId: caePrimary.outputs.resourceId
+    secrets: postgresSecrets
     managedIdentities: {
       systemAssigned: true
     }
@@ -99,7 +115,7 @@ module caPrimary 'br/public:avm/res/app/container-app:0.11.0' = {
           cpu: '0.5'
           memory: '1Gi'
         }
-        env: [
+        env: concat(databaseEnv, [
           {
             name: 'ASPNETCORE_ENVIRONMENT'
             value: 'Production'
@@ -116,7 +132,7 @@ module caPrimary 'br/public:avm/res/app/container-app:0.11.0' = {
             name: 'KeyVault__Endpoint'
             value: 'https://${keyVaultName}${az.environment().suffixes.keyvaultDns}'
           }
-        ]
+        ])
       }
     ]
     scaleMinReplicas: 1
@@ -145,6 +161,7 @@ module caSecondary 'br/public:avm/res/app/container-app:0.11.0' = {
     location: secondaryLocation
     tags: union(tags, { 'azd-service-name': 'web-secondary' })
     environmentResourceId: caeSecondary.outputs.resourceId
+    secrets: postgresSecrets
     managedIdentities: {
       systemAssigned: true
     }
@@ -162,7 +179,7 @@ module caSecondary 'br/public:avm/res/app/container-app:0.11.0' = {
           cpu: '0.5'
           memory: '1Gi'
         }
-        env: [
+        env: concat(databaseEnv, [
           {
             name: 'ASPNETCORE_ENVIRONMENT'
             value: 'Production'
@@ -179,7 +196,7 @@ module caSecondary 'br/public:avm/res/app/container-app:0.11.0' = {
             name: 'KeyVault__Endpoint'
             value: 'https://${keyVaultName}${az.environment().suffixes.keyvaultDns}'
           }
-        ]
+        ])
       }
     ]
     scaleMinReplicas: 0

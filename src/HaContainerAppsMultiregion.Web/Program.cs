@@ -26,6 +26,9 @@ builder.Services.AddHealthChecks()
 
 builder.Services.AddRazorPages();
 
+if (hasConnectionString && !initializeDb && builder.Configuration.GetValue<bool>("INITIALIZE_DATABASE"))
+    builder.Services.AddHostedService<DatabaseInitializer>();
+
 var app = builder.Build();
 
 if (initializeDb)
@@ -34,8 +37,7 @@ if (initializeDb)
         throw new InvalidOperationException("Set a PostgreSQL connection string before initializing the database.");
 
     using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<ManufacturingDbContext>();
-    await db.Database.EnsureCreatedAsync();
+    await DatabaseInitializer.InitializeAsync(scope.ServiceProvider.GetRequiredService<ManufacturingDbContext>());
     return;
 }
 if (!hasConnectionString)

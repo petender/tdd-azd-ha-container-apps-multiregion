@@ -13,6 +13,55 @@ param projectName string
 @description('Resource tags.')
 param tags object
 
+@description('Block PostgreSQL on the old primary after a manual failover.')
+param fencePrimaryDatabase bool = false
+
+var fenceRules = fencePrimaryDatabase
+  ? [
+      {
+        name: 'FenceOldPrimary'
+        properties: {
+          priority: 90
+          direction: 'Inbound'
+          access: 'Deny'
+          protocol: 'Tcp'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: '*'
+          destinationPortRange: '5432'
+        }
+      }
+    ]
+  : []
+
+// The database VMs have no public IP; NAT gateways give them outbound access to download PostgreSQL.
+var natRegions = [
+  { suffix: 'pri', location: location }
+  { suffix: 'sec', location: secondaryLocation }
+]
+
+resource natIps 'Microsoft.Network/publicIPAddresses@2024-05-01' = [
+  for region in natRegions: {
+    name: 'pip-nat-${region.suffix}-${environment}'
+    location: region.location
+    tags: tags
+    sku: { name: 'Standard' }
+    properties: { publicIPAllocationMethod: 'Static' }
+  }
+]
+
+resource natGateways 'Microsoft.Network/natGateways@2024-05-01' = [
+  for (region, i) in natRegions: {
+    name: 'nat-db-${region.suffix}-${environment}'
+    location: region.location
+    tags: tags
+    sku: { name: 'Standard' }
+    properties: {
+      publicIpAddresses: [{ id: natIps[i].id }]
+    }
+  }
+]
+
 // Primary VNet
 module vnetPrimary 'br/public:avm/res/network/virtual-network:0.5.0' = {
   name: 'vnet-primary-deploy'
@@ -33,6 +82,7 @@ module vnetPrimary 'br/public:avm/res/network/virtual-network:0.5.0' = {
         name: 'snet-db-${environment}'
         addressPrefix: '10.0.2.0/24'
         networkSecurityGroupResourceId: nsgPrimary.outputs.resourceId
+        natGatewayResourceId: natGateways[0].id
       }
       {
         name: 'snet-pe-${environment}'
@@ -62,6 +112,7 @@ module vnetSecondary 'br/public:avm/res/network/virtual-network:0.5.0' = {
         name: 'snet-db-sec-${environment}'
         addressPrefix: '10.1.2.0/24'
         networkSecurityGroupResourceId: nsgSecondary.outputs.resourceId
+        natGatewayResourceId: natGateways[1].id
       }
       {
         name: 'snet-pe-sec-${environment}'
@@ -114,7 +165,7 @@ module nsgPrimary 'br/public:avm/res/network/network-security-group:0.5.0' = {
     name: 'nsg-pgsql-${environment}'
     location: location
     tags: tags
-    securityRules: [
+    securityRules: concat(fenceRules, [
       {
         name: 'AllowPostgreSQLFromApps'
         properties: {
@@ -145,7 +196,7 @@ module nsgPrimary 'br/public:avm/res/network/network-security-group:0.5.0' = {
           destinationPortRange: '*'
         }
       }
-    ]
+    ])
   }
 }
 
@@ -192,6 +243,7 @@ module nsgSecondary 'br/public:avm/res/network/network-security-group:0.5.0' = {
 }
 
 // Outputs
+output primaryDbNsgName string = nsgPrimary.outputs.name
 output primaryVnetId string = vnetPrimary.outputs.resourceId
 output primaryAppsSubnetId string = vnetPrimary.outputs.subnetResourceIds[0]
 output primaryDbSubnetId string = vnetPrimary.outputs.subnetResourceIds[1]

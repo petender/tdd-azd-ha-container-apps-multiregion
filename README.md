@@ -38,14 +38,23 @@ azd init -t petender/ha-container-apps-multiregion
 
 4. Last, run azd up to trigger an actual deployment.
 
-Set the required PostgreSQL VM administrator password for the azd shell before deployment:
+Set the VM and PostgreSQL passwords in your shell before deployment (PowerShell shown; do not commit them):
 
-```shell
-export VM_ADMIN_USERNAME=azureadmin
-export VM_ADMIN_PASSWORD="<strong password>"
+```powershell
+$env:VM_ADMIN_PASSWORD = "<strong password>"
+$env:POSTGRES_ADMIN_PASSWORD = "<strong password>"
+$env:POSTGRES_REPLICATION_PASSWORD = "<strong password>"
+$env:POSTGRES_APP_PASSWORD = "<strong password>"
+$env:POSTGRES_INSTALLER_URL = "<PostgreSQL 18 Windows x64 installer link from EDB>"
+$env:POSTGRES_INSTALLER_SHA256 = "<64-character SHA-256 from EDB>"
 ```
 
-On PowerShell, use `$env:VM_ADMIN_PASSWORD = "<strong password>"`. Do not commit the value.
+Select the current PostgreSQL **18** Windows x64 installer and matching SHA-256 from the
+[official EDB download page](https://www.enterprisedb.com/downloads/postgres-postgresql-downloads).
+The script accepts only the EDB HTTPS download host and verifies both the checksum and publisher signature.
+
+PostgreSQL passwords must be 12-64 characters from `A-Z a-z 0-9 ! @ # % * _ + = . -`. Use the same values on every
+redeployment; changing them later does not update the database.
 
 ```shell
 azd env set AZURE_SECONDARY_LOCATION westus3
@@ -61,8 +70,8 @@ features used by this scenario.
 ## What is the demo scenario about?
 
 This scenario is intended to demonstrate reliability patterns for Azure Container Apps across two configurable
-Azure regions. The .NET 10 application needs PostgreSQL; the template currently creates Windows VMs but does
-not configure PostgreSQL or replication. Front Door can route to healthy app origins once the data tier is ready.
+Azure regions. The .NET 10 application uses PostgreSQL 18 on two Windows Server 2025 VMs with asynchronous
+streaming replication. Both apps connect to whichever database is the writable primary.
 
 Key demonstration points: multi-region failover, health probes, auto-scaling, NSG-secured VM database tier, and enterprise reliability patterns for manufacturing workloads.
 
@@ -97,30 +106,44 @@ Key demonstration points: multi-region failover, health probes, auto-scaling, NS
 ## 🏗️ Deployed Resources
 
 > [!WARNING]
-> The infrastructure provisions two Windows VMs but does not install or
-> replicate PostgreSQL, or configure a database connection for either app.
-> Database-backed pages and end-to-end regional failover cannot work until
-> a database, replication, connectivity, and both app connection strings are
-> configured and tested. Front Door health probes remain unhealthy until the
-> deployed app can connect to its database.
-> The intended database recovery process is manual standby promotion after
-> fencing the old primary. Automatic database failover is not implemented.
+> The Windows installation scripts have not yet been validated in a live Azure
+> deployment. Replication settings, app connectivity and promotion were tested
+> with Linux PostgreSQL containers only.
 
-The app starts without a database but `/healthz` returns 503 until it can reach
-a writable PostgreSQL primary with the demo schema. Once a database and secure
-connection are configured, initialize an **empty** demo database exactly once,
-from a single process with network access and suitable PostgreSQL permissions:
+### What `azd up` does for the database
+
+1. Adds NAT gateways so the VMs (no public IP) can download PostgreSQL.
+2. Runs [`scripts/Install-PostgreSql.ps1`](scripts/Install-PostgreSql.ps1) through Azure Run Command, primary first:
+   formats the data disk, verifies the installer signature, installs silently, enables TLS and creates the users,
+   database and replication slot.
+3. Builds the standby with `pg_basebackup`.
+4. Stores the connection string as a Container Apps secret. The app creates the schema and demo data on first start.
+
+Installation and certificate generation use Windows-native tools rather than winget or an extra OpenSSL CLI.
+Completed nodes are not rebuilt on redeployment. An interrupted base backup fails closed for manual inspection;
+it never deletes database files or rebuilds a potentially promoted node. On failure, check the VM's
+`install-postgresql` run command:
 
 ```shell
-dotnet HaContainerAppsMultiregion.Web.dll --initialize-db
+az vm run-command show -g <resource-group> --vm-name <vm> --run-command-name install-postgresql --instance-view
 ```
 
-Set `POSTGRESQL_CONNECTION_STRING` securely in that process first; do not put
-passwords in source control or azd environment files. Initialization uses EF
-Core `EnsureCreated`, is not a migration mechanism, and must not run concurrently.
-Both regional apps need their own secure connection configuration. This command
-does not install PostgreSQL, configure replication, fence a failed primary, or
-promote a standby. Those steps are not yet implemented or validated.
+The TLS certificate is self-signed: traffic is encrypted, but the server identity is not verified.
+
+### Database failover (manual)
+
+Simulate or confirm loss of the primary, then run this from the project folder (PowerShell 7, `az` and `azd` signed in):
+
+```powershell
+./scripts/Invoke-PostgresFailover.ps1
+```
+
+It blocks port 5432 on the old primary, deallocates it, then promotes the standby. It stops if the old primary cannot
+be confirmed deallocated. The apps reconnect without changes. Recently committed transactions can be lost because
+replication is asynchronous. Keep the old VM deallocated; failback is not automated, so use `azd down` and redeploy to
+reset the demo. The script sets `POSTGRES_FAILED_OVER=true` in the azd environment so later provisioning keeps the fence.
+Do not run `azd up` from a different environment or machine with that setting missing: it could remove the fence.
+After `azd down` has deleted both VMs and their disks, run `azd env set POSTGRES_FAILED_OVER false` before redeploying.
 
 | Resource | Name | Region |
 |----------|------|--------|

@@ -6,10 +6,9 @@
 > **Architecture**: Active-passive multi-region with Azure Front Door routing
 
 > [!WARNING]
-> PostgreSQL installation, connectivity, replication, and failover are not
-> provisioned by this template. The database-backed application and the
-> failover walkthrough require those components to be configured and tested
-> separately. References to replication below describe a proposed design.
+> `azd up` installs PostgreSQL 18 with streaming replication, but the Windows
+> installation has not yet been validated in a live deployment. Rehearse the
+> whole walkthrough, including database failover, before presenting.
 
 ---
 
@@ -223,20 +222,19 @@ Show the VM infrastructure supporting the PostgreSQL database tier.
 
 ### Talking Points
 
-- "The Windows Server 2025 VMs are placeholders for a PostgreSQL deployment; PostgreSQL is not installed by this template."
+- "`azd up` installs PostgreSQL on both Windows Server 2025 VMs through Azure Run Command."
 - "The D4s_v5 gives us 4 vCPU and 16 GB RAM — enough for PostgreSQL shared_buffers and connection pooling."
-- "NSG rules ensure only the Container Apps subnet can reach port 5432 — no public database access."
-- "Streaming replication and its recovery objectives must be configured and verified separately."
-- "Power BI connects through an on-premises data gateway for operational dashboards without exposing the database publicly."
+- "NSG rules ensure only the Container Apps subnets and the peer database can reach port 5432 — no public database access."
+- "Replication is asynchronous and uses TLS, so a failover can lose the most recent transactions."
 
-### Proposed Data Replication Pattern
+### Data Replication Pattern
 
 | Aspect | Primary VM (East US 2) | Secondary VM (West US 3) |
 |--------|----------------------|--------------------------|
 | Role | Read-Write | Read-Only Replica |
-| Replication | Source | Streaming Replication |
-| RPO | — | ~5 minutes |
-| Promotion | N/A | Manual (failover runbook) |
+| Replication | Source | Streaming Replication (asynchronous) |
+| RPO | — | Depends on replication lag |
+| Promotion | N/A | Manual (`scripts/Invoke-PostgresFailover.ps1`) |
 
 ---
 
@@ -253,7 +251,7 @@ Show the VNet topology and security controls.
 3. Navigate to **NSG** → show inbound rules (deny all except Container Apps → PostgreSQL)
 4. Navigate to **Key Vault** → `kv-haca-hacqxbex6`
 5. Show **Access configuration** → RBAC authorization model
-6. Show **Secrets** → connection strings stored securely
+6. Show the Container App **Secrets** → the `postgres-connection` secret
 
 ### Talking Points
 
@@ -388,6 +386,17 @@ az containerapp update `
 - "Recovery is equally automatic — once the primary is healthy, Front Door prefers it again due to priority routing."
 - "RTO of ~60 seconds meets our 15-minute target with significant margin."
 
+### Optional: Database Failover (run last)
+
+This is one-way; redeploy to reset the demo. From the project folder:
+
+```powershell
+./scripts/Invoke-PostgresFailover.ps1
+```
+
+The script fences and deallocates the old primary before promoting the standby. Both apps return 503 on `/healthz`
+during the outage and reconnect to the new primary without configuration changes.
+
 ---
 
 ## Section 10: The Running Application (5 min)
@@ -468,7 +477,7 @@ az group delete --name rg-ha-container-apps-multiregion --yes --no-wait
 | Issue | Symptom | Resolution |
 |-------|---------|------------|
 | Front Door returns 503 | Both origins unhealthy | Verify Container Apps are running: `az containerapp show --name ca-haca-hacontaine -g rg-ha-container-apps-multiregion --query "properties.runningStatus"` |
-| App shows database errors | PostgreSQL VM stopped or NSG blocking | RDP into VM, check PostgreSQL service: `Get-Service postgresql*` |
+| App shows database errors | PostgreSQL VM stopped or NSG blocking | Use VM **Run command** (RDP is blocked): `Get-Service postgresql*` |
 | Cold start in secondary | First request after failover takes >5s | Expected behavior — subsequent requests are fast; min-replicas=0 by design |
 | ACR pull failures | 401 or timeout on container start | Verify managed identity assignment: `az containerapp identity show` |
 | Front Door not failing over | Primary unhealthy but no redirect | Check health probe path returns 200; verify probe interval and threshold settings |

@@ -11,6 +11,10 @@ public class ManufacturingDbContext(DbContextOptions<ManufacturingDbContext> opt
     public DbSet<QualityCheck> QualityChecks => Set<QualityCheck>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
 
+    // Demo timestamps are plant-local values without an offset.
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.Properties<DateTime>().HaveColumnType("timestamp without time zone");
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Vehicle>()
